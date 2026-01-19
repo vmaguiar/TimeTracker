@@ -7,17 +7,14 @@ export class UIController {
     this.cardsContainer = document.getElementById('activityCards');
     this.timelineBar = document.getElementById('timelineBar');
     this.productivityBar = document.getElementById('productivityBar');
+    this.historyList = document.getElementById('historyList');
+
 
     this.cardMap = {};
     this.timelineSegments = [];
 
     this.tooltip = document.createElement('div');
     this.tooltip.className = 'timeline-tooltip';
-
-    // this.timelineBar.addEventListener('mouseleave', () => {
-    //   this._hideTooltip();
-    // });
-
     this.activeTooltipSegment = null;
 
     document.addEventListener('mousedown', (e) => {
@@ -27,10 +24,7 @@ export class UIController {
       }
     });
 
-
-
     document.body.appendChild(this.tooltip);
-
 
     this._renderCards();
   }
@@ -166,7 +160,6 @@ export class UIController {
     this._moveTooltip(event);
   }
 
-
   _moveTooltip(event) {
     this.tooltip.style.left = `${event.clientX}px`;
     this.tooltip.style.top = `${event.clientY - 12}px`;
@@ -176,4 +169,142 @@ export class UIController {
     this.tooltip.classList.remove('visible');
   }
 
+  renderHistory(days) {
+    if (!this.historyList) return;
+
+    this.historyList.innerHTML = '';
+
+    const grouped = {};
+
+    days.forEach(day => {
+      const [year, month] = day.date.split('-');
+      grouped[year] ??= {};
+      grouped[year][month] ??= [];
+      grouped[year][month].push(day);
+    });
+
+    Object.entries(grouped).forEach(([year, months]) => {
+      this._renderYear(year, months);
+    });
+  }
+
+  _renderYear(year, months) {
+    const yearEl = document.createElement('div');
+    yearEl.className = 'history-year';
+
+    yearEl.innerHTML = `
+    <div class="history-toggle" data-toggle>
+      <strong>${year}</strong>
+    </div>
+    <div class="history-content"></div>
+  `;
+
+    const content = yearEl.querySelector('.history-content');
+
+    Object.entries(months).forEach(([month, days]) => {
+      content.appendChild(this._renderMonth(month, days));
+    });
+
+    this._bindToggle(yearEl);
+    this.historyList.appendChild(yearEl);
+  }
+
+  _renderMonth(month, days) {
+    const monthEl = document.createElement('div');
+    monthEl.className = 'history-month';
+
+    const monthName = new Date(2026, month - 1).toLocaleString('pt-BR', {
+      month: 'long'
+    });
+
+    // add hidden ou tirar
+    monthEl.innerHTML = `
+    <div class="history-toggle" data-toggle>
+      ${monthName}
+    </div>
+    <div class="history-content"></div>
+  `;
+
+    const content = monthEl.querySelector('.history-content');
+
+    days.forEach(day => {
+      content.appendChild(this._renderDay(day));
+    });
+
+    this._bindToggle(monthEl);
+    return monthEl;
+  }
+
+  _renderDay(day) {
+    const dayEl = document.createElement('div');
+    dayEl.className = 'history-day';
+
+    dayEl.innerHTML = `
+    <div class="history-toggle" data-toggle>
+      <span>${this._formatDateBR(day.date)}</span>
+      <span>${this._formatTime(day.total)}</span>
+    </div>
+
+    <div class="history-content hidden">
+      ${day.sessions.map((s, i) =>
+      this._renderSession(s, i, day.date)
+    ).join('')}
+    </div>
+  `;
+
+    this._bindToggle(dayEl);
+    return dayEl;
+  }
+
+  _renderSession(session, index, dayKey) {
+    if (!session || !session.totals) return '';
+
+    const entries = Object.entries(session.totals)
+      .filter(([, sec]) => sec > 0)
+      .sort((a, b) => b[1] - a[1]);
+
+    const total = entries.reduce((s, [, v]) => s + v, 0);
+
+    return `
+    <div class="history-session" data-day="${dayKey}" data-session-id="${session.id}">
+      <div class="session-title">
+      <button class="session-delete" title="Excluir sessão">✕</button>
+        Sessão ${index + 1} • ${this._formatTime(total)}
+      </div>
+
+      <div class="session-activities">
+        ${entries.map(([id, sec]) => {
+      const activity = ACTIVITIES.find(a => a.id === id);
+      const percent = (sec / total) * 100;
+
+      return `
+            <div class="session-activity" style="background:${activity.color}">
+              <span class="dot" style="background:${activity.color}"></span>
+              <span>${activity.label}</span>
+              <span class="muted">
+                ${this._formatTime(sec)} (${percent.toFixed(0)}%)
+              </span>
+            </div>
+          `;
+    }).join('')}
+      </div>
+    </div>
+  `;
+  }
+
+  _bindToggle(container) {
+    const toggle = container.querySelector('[data-toggle]');
+    const content = container.querySelector('.history-content');
+
+    if (!toggle || !content) return;
+
+    toggle.addEventListener('click', () => {
+      content.classList.toggle('hidden');
+    });
+  }
+
+  _formatDateBR(dateStr) {
+    const [y, m, d] = dateStr.split('-');
+    return `${d}/${m}/${y}`;
+  }
 }
